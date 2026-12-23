@@ -1,0 +1,75 @@
+import type { ConnectionManager } from '../config/rabbitmq-connection.service.js';
+import type { TopologyConfigurer } from '../config/rabbitmq-configurer.service.js';
+import type { LoggerAdapter, OutboxAdapter } from '../types/adapter.types.js';
+import type { BaseOutboxMessage } from '../types/message.types.js';
+
+/**
+ * Publishes persistent messages to RabbitMQ and optionally notifies an OutboxAdapter.
+ */
+export class MessagePublisher<
+  TMessage extends BaseOutboxMessage = BaseOutboxMessage,
+  TContext = unknown,
+> {
+  constructor(
+    private readonly connectionManager: ConnectionManager,
+    private readonly topologyConfigurer: TopologyConfigurer,
+    private readonly outboxAdapter?: OutboxAdapter<TMessage, TContext>,
+    private readonly logger?: LoggerAdapter,
+  ) {}
+
+  async publishBatch(
+    messages: TMessage[],
+    context?: TContext,
+    closeChannelAfter = true,
+  ): Promise<number> {
+    await this.connectionManager.connect();
+    await this.topologyConfigurer.configurePublisher();
+
+    let published = 0;
+    for (const msg of messages) {
+      const ok = await this.publishOne(msg, context);
+      if (ok) published++;
+    }
+
+    if (closeChannelAfter) {
+      await this.connectionManager.closeChannel();
+    }
+
+    return published;
+  }
+
+  async publishOne(message: TMessage, context?: TContext): Promise<boolean> {
+    const config = this.connectionManager.getConfig();
+    try {
+      const ok = this.connectionManager.publish({
+        exchange: message.exchange || config.primaryExchange,
+        routingKey: message.routingKey ?? '',
+        content: JSON.stringify(message.body),
+        properties: {
+          ...message.properties,
+          messageId: message.properties?.messageId ?? message.messageId,
+          type: message.properties?.type ?? message.type,
+          persistent: true,
+        },
+      });
+
+      if (!ok) {
+        throw new Error('Channel publish returned false (backpressure or closed channel).');
+      }
+
+      if (this.outboxAdapter) {
+        await this.outboxAdapter.markAsSent(message, context);
+      }
+
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger?.error(
+        `Error publishing message ${message.type} (${message.messageId}): ${msg}`,
+        error instanceof Error ? error.stack : undefined,
+        MessagePublisher.name,
+      );
+      return false;
+    }
+  }
+}
