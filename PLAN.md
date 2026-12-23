@@ -42,7 +42,7 @@ rabbitmq-library/
 
 - **Required fields (no default — validated at startup, throws if empty):**
   - `appName`: Unique service identifier (used for `retry_endpoint` isolation and DLQ metadata).
-  - `dsn`: RabbitMQ connection string (e.g., `amqp://...`).
+  - `connectionUrl`: RabbitMQ connection string (e.g., `amqp://...`).
 - **Dynamic fields with sensible defaults (all overridable per-instance or at runtime):**
   - **Connection:** `heartbeatInterval` (`30`), `reconnectDelayMs` (`5000`), `maxReconnectTries` (`3`), `reconnectPolicy` (`true`).
   - **Primary topology:** `primaryExchange` (`app.events`), `primaryExchangeType` (`fanout`), `primaryQueue` (`${appName}.primary`), `primaryBindingKey` (`""`).

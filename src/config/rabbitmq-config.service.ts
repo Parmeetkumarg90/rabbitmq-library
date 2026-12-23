@@ -15,15 +15,15 @@ export function resolveRabbitMqConfig(
   if (!merged.appName || !merged.appName.trim()) {
     throw new Error('RabbitMqConfig error: "appName" is required and cannot be empty.');
   }
-  if (!merged.dsn || !merged.dsn.trim()) {
-    throw new Error('RabbitMqConfig error: "dsn" is required and cannot be empty.');
+  if (!merged.connectionUrl || !merged.connectionUrl.trim()) {
+    throw new Error('RabbitMqConfig error: "connectionUrl" is required and cannot be empty.');
   }
 
   const appName = merged.appName.trim();
 
   return {
     appName,
-    dsn: merged.dsn.trim(),
+    connectionUrl: merged.connectionUrl.trim(),
     username: merged.username,
     password: merged.password,
     heartbeatInterval: merged.heartbeatInterval ?? 30,

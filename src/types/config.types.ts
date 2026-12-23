@@ -24,7 +24,7 @@ export interface RequiredRabbitMqConfig {
   /** Unique service/application identifier (used for retry isolation and DLQ metadata). */
   appName: string;
   /** RabbitMQ connection string (e.g. amqp://user:pass@host:5672). */
-  dsn: string;
+  connectionUrl: string;
 }
 
 export interface OptionalRabbitMqConfig {

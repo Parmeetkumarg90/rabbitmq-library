@@ -1,7 +1,11 @@
+import type * as amqplib from 'amqplib';
 import type { ConnectionManager } from '../config/rabbitmq-connection.service.js';
 import type { TopologyConfigurer } from '../config/rabbitmq-configurer.service.js';
 import type { LoggerAdapter, OutboxAdapter } from '../types/adapter.types.js';
-import type { BaseOutboxMessage } from '../types/message.types.js';
+import type {
+  BaseOutboxMessage,
+  OutboundMessage,
+} from '../types/message.types.js';
 
 /**
  * Publishes persistent messages to RabbitMQ and optionally notifies an OutboxAdapter.
@@ -16,6 +20,27 @@ export class MessagePublisher<
     private readonly outboxAdapter?: OutboxAdapter<TMessage, TContext>,
     private readonly logger?: LoggerAdapter,
   ) {}
+
+  static publishToChannel(
+    channel: amqplib.Channel | null,
+    message: OutboundMessage,
+  ): boolean {
+    if (!channel) return false;
+    const buffer = Buffer.isBuffer(message.content)
+      ? message.content
+      : Buffer.from(
+          typeof message.content === 'string'
+            ? message.content
+            : JSON.stringify(message.content),
+        );
+
+    return channel.publish(
+      message.exchange,
+      message.routingKey,
+      buffer,
+      message.properties,
+    );
+  }
 
   async publishBatch(
     messages: TMessage[],
@@ -41,7 +66,9 @@ export class MessagePublisher<
   async publishOne(message: TMessage, context?: TContext): Promise<boolean> {
     const config = this.connectionManager.getConfig();
     try {
-      const ok = this.connectionManager.publish({
+      const ok = MessagePublisher.publishToChannel(
+        this.connectionManager.getChannel(),
+        {
         exchange: message.exchange || config.primaryExchange,
         routingKey: message.routingKey ?? '',
         content: JSON.stringify(message.body),

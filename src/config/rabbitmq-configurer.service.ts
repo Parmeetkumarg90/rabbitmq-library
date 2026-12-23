@@ -13,72 +13,73 @@ export class TopologyConfigurer {
 
   async configurePublisher(): Promise<void> {
     const config = this.connectionManager.getConfig();
-    if (config.primaryExchange && config.primaryExchangeType) {
-      await this.connectionManager.assertExchange(
-        config.primaryExchange,
-        config.primaryExchangeType,
-      );
-    }
-    await this.configureCustomTopology(config.exchanges, config.queues);
+    const defaultExchanges: ExchangeDefinition[] =
+      config.primaryExchange && config.primaryExchangeType
+        ? [{ name: config.primaryExchange, type: config.primaryExchangeType }]
+        : [];
+
+    await this.configureCustomTopology(
+      [...defaultExchanges, ...(config.exchanges ?? [])],
+      config.queues,
+    );
   }
 
   async configureConsumer(): Promise<void> {
     const config = this.connectionManager.getConfig();
 
-    await this.connectionManager.assertExchange(
-      config.primaryExchange,
-      config.primaryExchangeType,
-    );
-    await this.connectionManager.assertExchange(
-      config.retryExchange,
-      config.retryExchangeType,
-    );
-    await this.connectionManager.assertExchange(
-      config.errorExchange,
-      config.errorExchangeType,
-    );
+    const defaultExchanges: ExchangeDefinition[] = [
+      { name: config.primaryExchange, type: config.primaryExchangeType },
+      { name: config.retryExchange, type: config.retryExchangeType },
+      { name: config.errorExchange, type: config.errorExchangeType },
+    ];
 
-    await this.connectionManager.assertAndBindQueue(
-      config.primaryExchange,
-      config.primaryQueue,
-      { durable: true },
-      config.primaryBindingKey,
-    );
-
-    await this.connectionManager.assertAndBindQueue(
-      config.retryExchange,
-      config.retryQueue,
+    const defaultQueues: QueueDefinition[] = [
       {
-        durable: true,
-        deadLetterExchange: config.primaryExchange,
-        messageTtl: config.retryMessageTtl,
-        ...(config.primaryBindingKey
-          ? { deadLetterRoutingKey: config.primaryBindingKey }
-          : {}),
+        name: config.primaryQueue,
+        bindings: [
+          { exchange: config.primaryExchange, routingKey: config.primaryBindingKey },
+        ],
       },
-      config.retryBindingKey,
-    );
+      {
+        name: config.retryQueue,
+        options: {
+          durable: true,
+          deadLetterExchange: config.primaryExchange,
+          messageTtl: config.retryMessageTtl,
+          ...(config.primaryBindingKey
+            ? { deadLetterRoutingKey: config.primaryBindingKey }
+            : {}),
+        },
+        bindings: [
+          { exchange: config.retryExchange, routingKey: config.retryBindingKey },
+        ],
+      },
+      {
+        name: config.errorQueue,
+        bindings: [
+          { exchange: config.errorExchange, routingKey: config.errorRoutingKey },
+        ],
+      },
+    ];
 
-    await this.connectionManager.assertAndBindQueue(
-      config.errorExchange,
-      config.errorQueue,
-      { durable: true },
-      config.errorRoutingKey,
+    await this.configureCustomTopology(
+      [...defaultExchanges, ...(config.exchanges ?? [])],
+      [...defaultQueues, ...(config.queues ?? [])],
     );
-
-    await this.configureCustomTopology(config.exchanges, config.queues);
   }
 
   async configureCustomTopology(
     exchanges: ExchangeDefinition[] = [],
     queues: QueueDefinition[] = [],
   ): Promise<void> {
-    for (const ex of exchanges) {
-      await this.connectionManager.assertExchange(ex.name, ex.type);
-    }
-
     const channel = this.connectionManager.getChannel();
     if (!channel) return;
+
+    for (const ex of exchanges) {
+      await channel.assertExchange(ex.name, ex.type, {
+        durable: ex.durable ?? true,
+      });
+    }
 
     for (const q of queues) {
       await channel.assertQueue(q.name, q.options ?? { durable: true });

@@ -8,6 +8,7 @@ import type {
   SkipPredicate,
 } from '../types/consumer.types.js';
 import type { InboundMessage } from '../types/message.types.js';
+import { MessagePublisher } from '../producer/producer.service.js';
 import { parseMessagePayload } from '../utils/json-payload-parser.js';
 import type { MessageDispatcher } from './message-dispatcher.service.js';
 import { OrderedQueueRunner } from './ordered-queue-runner.service.js';
@@ -43,6 +44,10 @@ export class MessageConsumer<TContext = unknown> {
         : [];
 
     this.connectionManager.events.on('connected', () => void this.onConnected());
+  }
+
+  private get config() {
+    return this.connectionManager.getConfig();
   }
 
   async start(): Promise<void> {
@@ -105,57 +110,58 @@ export class MessageConsumer<TContext = unknown> {
         : undefined;
 
     await this.orderedRunner.run(orderingKey, async () => {
-      const config = this.connectionManager.getConfig();
       const redeliveryCount = Number(headers['redelivery_count'] || 0);
-      let manualAction: 'ack' | 'requeue' | 'dlq' | null = null;
-      let manualReason: string | undefined;
+      let settled = false;
+
+      const ackOnce = () => {
+        if (settled) return;
+        settled = true;
+        this.channel?.ack(raw);
+      };
 
       const actions = {
         ack: () => {
-          manualAction = 'ack';
+          ackOnce();
         },
         requeue: (reason?: string) => {
-          manualAction = 'requeue';
-          manualReason = reason;
+          if (settled) return;
+          this.publishRetry(raw, redeliveryCount, [
+            new Error(reason || 'Manually requeued by handler'),
+          ]);
+          ackOnce();
         },
-        moveToDeadLetter: (reason?: string) => {
-          manualAction = 'dlq';
-          manualReason = reason;
+        moveToDeadLetter: async (reason?: string) => {
+          if (settled) return;
+          await this.sendToDeadLetter(raw, [
+            new Error(reason || 'Manually moved to DLQ by handler'),
+          ]);
+          ackOnce();
         },
       };
 
       try {
         await this.dispatcher.dispatch(
           inbound,
-          this.options.immediateRetries ?? config.immediateRetries,
+          this.options.immediateRetries ?? this.config.immediateRetries,
           this.options.context,
           actions,
         );
-
-        if (manualAction === 'requeue') {
-          this.publishRetry(raw, redeliveryCount, [
-            new Error(manualReason || 'Manually requeued by handler'),
-          ]);
-        } else if (manualAction === 'dlq') {
-          await this.sendToDeadLetter(raw, [
-            new Error(manualReason || 'Manually moved to DLQ by handler'),
-          ]);
-        }
       } catch (error) {
-        const errors = Array.isArray(error)
-          ? error
-          : [error instanceof Error ? error : new Error(String(error))];
+        if (!settled) {
+          const errors = Array.isArray(error)
+            ? error
+            : [error instanceof Error ? error : new Error(String(error))];
 
-        const maxDelayed = this.options.delayedRetries ?? config.delayedRetries;
-        if (manualAction === 'ack') {
-          // Handler explicitly acked despite error
-        } else if (manualAction === 'dlq' || redeliveryCount >= maxDelayed) {
-          await this.sendToDeadLetter(raw, errors);
-        } else {
-          this.publishRetry(raw, redeliveryCount, errors);
+          const maxDelayed =
+            this.options.delayedRetries ?? this.config.delayedRetries;
+          if (redeliveryCount >= maxDelayed) {
+            await this.sendToDeadLetter(raw, errors);
+          } else {
+            this.publishRetry(raw, redeliveryCount, errors);
+          }
         }
       } finally {
-        this.channel?.ack(raw);
+        ackOnce();
       }
     });
   }
@@ -191,7 +197,7 @@ export class MessageConsumer<TContext = unknown> {
       MessageConsumer.name,
     );
 
-    this.connectionManager.publish({
+    MessagePublisher.publishToChannel(this.connectionManager.getChannel(), {
       exchange: this.options.retryExchange ?? config.retryExchange,
       routingKey: this.options.retryBindingKey ?? config.retryBindingKey,
       content: raw.content,

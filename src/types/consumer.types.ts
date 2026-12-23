@@ -7,7 +7,7 @@ export interface MessageActions {
   /** Send the message to the retry queue immediately. */
   requeue(reason?: string): void;
   /** Move the message to the dead-letter queue immediately. */
-  moveToDeadLetter(reason?: string): void;
+  moveToDeadLetter(reason?: string): void | Promise<void>;
 }
 
 export type OnDeadLetterHook<TContext = unknown> = (

@@ -1,11 +1,7 @@
 import * as amqplib from 'amqplib';
 import { EventEmitter } from 'node:events';
 import type { LoggerAdapter } from '../types/adapter.types.js';
-import type {
-  QueueAssertOptions,
-  ResolvedRabbitMqConfig,
-} from '../types/config.types.js';
-import type { OutboundMessage } from '../types/message.types.js';
+import type { ResolvedRabbitMqConfig } from '../types/config.types.js';
 
 const defaultLogger: LoggerAdapter = {
   log: (msg, ctx) => console.log(`[${ctx ?? 'RabbitMQ'}] ${msg}`),
@@ -65,8 +61,10 @@ export class ConnectionManager {
         ConnectionManager.activeInstances++;
       }
 
-      this.connection.on('close', () => void this.handleClose());
-      this.connection.on('error', (err: Error) => void this.handleError(err));
+      this.connection.on('close', () => void this.handleDisconnect('Disconnected from RabbitMQ'));
+      this.connection.on('error', (err: Error) =>
+        void this.handleDisconnect(`RabbitMQ connection error: ${err.message}`, err),
+      );
 
       this.channel = await this.connection.createChannel();
       this.reconnectTries = 0;
@@ -82,43 +80,6 @@ export class ConnectionManager {
         await this.scheduleReconnect();
       }
     }
-  }
-
-  async assertExchange(
-    exchange: string,
-    exchangeType: string,
-  ): Promise<void> {
-    await this.channel?.assertExchange(exchange, exchangeType, {
-      durable: true,
-    });
-  }
-
-  async assertAndBindQueue(
-    exchange: string,
-    queue: string,
-    options: QueueAssertOptions,
-    routingKey = '',
-  ): Promise<void> {
-    await this.channel?.assertQueue(queue, options);
-    await this.channel?.bindQueue(queue, exchange, routingKey);
-  }
-
-  publish(message: OutboundMessage): boolean {
-    if (!this.channel) return false;
-    const buffer = Buffer.isBuffer(message.content)
-      ? message.content
-      : Buffer.from(
-          typeof message.content === 'string'
-            ? message.content
-            : JSON.stringify(message.content),
-        );
-
-    return this.channel.publish(
-      message.exchange,
-      message.routingKey,
-      buffer,
-      message.properties,
-    );
   }
 
   async closeChannel(): Promise<void> {
@@ -165,19 +126,16 @@ export class ConnectionManager {
       };
 
       ConnectionManager.connectingPromise = amqplib
-        .connect(this.config.dsn, params)
+        .connect(this.config.connectionUrl, params)
         .then((conn) => {
           ConnectionManager.sharedConnection = conn;
-          conn.on('close', () => {
-            if (ConnectionManager.sharedConnection === conn) {
-              ConnectionManager.sharedConnection = null;
-            }
-          });
-          conn.on('error', () => {
-            if (ConnectionManager.sharedConnection === conn) {
-              ConnectionManager.sharedConnection = null;
-            }
-          });
+          for (const event of ['close', 'error'] as const) {
+            conn.on(event, () => {
+              if (ConnectionManager.sharedConnection === conn) {
+                ConnectionManager.sharedConnection = null;
+              }
+            });
+          }
           this.logger.log(
             'RabbitMQ shared connection established.',
             ConnectionManager.name,
@@ -192,20 +150,13 @@ export class ConnectionManager {
     return ConnectionManager.connectingPromise;
   }
 
-  private async handleClose(): Promise<void> {
+  private async handleDisconnect(reason: string, error?: Error): Promise<void> {
     if (this.isShuttingDown) return;
-    this.logger.warn('Disconnected from RabbitMQ', ConnectionManager.name);
-    this.clearReconnectTimer();
-    await this.scheduleReconnect();
-  }
-
-  private async handleError(error: Error): Promise<void> {
-    if (this.isShuttingDown) return;
-    this.logger.error(
-      `RabbitMQ connection error: ${error.message}`,
-      error.stack,
-      ConnectionManager.name,
-    );
+    if (error) {
+      this.logger.error(reason, error.stack, ConnectionManager.name);
+    } else {
+      this.logger.warn(reason, ConnectionManager.name);
+    }
     this.clearReconnectTimer();
     await this.scheduleReconnect();
   }

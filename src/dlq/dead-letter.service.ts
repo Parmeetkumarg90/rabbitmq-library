@@ -6,6 +6,7 @@ import type {
   PoisonMessage,
   PoisonMessageHeaders,
 } from '../types/message.types.js';
+import { MessagePublisher } from '../producer/producer.service.js';
 import { parseMessagePayload } from '../utils/json-payload-parser.js';
 
 /**
@@ -18,12 +19,15 @@ export class DeadLetterManager {
     private readonly logger?: LoggerAdapter,
   ) {}
 
+  private get config() {
+    return this.connectionManager.getConfig();
+  }
+
   sendToDlq(
     message: amqplib.ConsumeMessage,
     errors: Error[],
     overrides?: { errorExchange?: string; errorRoutingKey?: string },
   ): { published: boolean; poison: PoisonMessage } {
-    const config = this.connectionManager.getConfig();
     const poison = this.toPoisonMessage(message, errors);
 
     this.logger?.error(
@@ -33,8 +37,8 @@ export class DeadLetterManager {
     );
 
     const outbound: OutboundMessage = {
-      exchange: overrides?.errorExchange ?? config.errorExchange,
-      routingKey: overrides?.errorRoutingKey ?? config.errorRoutingKey,
+      exchange: overrides?.errorExchange ?? this.config.errorExchange,
+      routingKey: overrides?.errorRoutingKey ?? this.config.errorRoutingKey,
       content: JSON.stringify(poison.payload),
       properties: {
         ...message.properties,
@@ -44,7 +48,10 @@ export class DeadLetterManager {
     };
 
     return {
-      published: this.connectionManager.publish(outbound),
+      published: MessagePublisher.publishToChannel(
+        this.connectionManager.getChannel(),
+        outbound,
+      ),
       poison,
     };
   }
@@ -53,16 +60,17 @@ export class DeadLetterManager {
     poisonMessage: PoisonMessage,
     editedPayload?: Record<string, unknown>,
   ): boolean {
-    const config = this.connectionManager.getConfig();
     const meta = poisonMessage.headers.endpoint?.delivery_metadata;
-    const exchange = meta?.exchange || config.primaryExchange;
-    const routingKey = meta?.routing_key ?? config.primaryBindingKey;
+    const exchange = meta?.exchange || this.config.primaryExchange;
+    const routingKey = meta?.routing_key ?? this.config.primaryBindingKey;
 
     const cleanHeaders: Record<string, unknown> = { ...poisonMessage.headers };
     delete cleanHeaders['exception_details'];
     cleanHeaders['redelivery_count'] = 0;
 
-    return this.connectionManager.publish({
+    return MessagePublisher.publishToChannel(
+      this.connectionManager.getChannel(),
+      {
       exchange,
       routingKey,
       content: JSON.stringify(editedPayload ?? poisonMessage.payload),
@@ -81,7 +89,6 @@ export class DeadLetterManager {
     message: amqplib.ConsumeMessage,
     errors: Error[],
   ): PoisonMessage {
-    const config = this.connectionManager.getConfig();
     const payload = parseMessagePayload(message.content);
     const headers: PoisonMessageHeaders = {
       ...(message.properties.headers ?? {}),
@@ -91,7 +98,7 @@ export class DeadLetterManager {
         failed_at: new Date().toISOString(),
       })),
       endpoint: {
-        name: config.appName,
+        name: this.config.appName,
         delivery_metadata: {
           message_type:
             message.properties.type || message.properties.headers?.type,
