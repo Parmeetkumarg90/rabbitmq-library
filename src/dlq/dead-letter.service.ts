@@ -1,13 +1,13 @@
-import type * as amqplib from 'amqplib';
-import type { ConnectionManager } from '../config/rabbitmq-connection.service.js';
-import type { LoggerAdapter } from '../types/adapter.types.js';
+import type * as amqplib from "amqplib";
+import type { ConnectionManager } from "../config/rabbitmq-connection.service.js";
+import type { LoggerAdapter } from "../types/adapter.types.js";
 import type {
   OutboundMessage,
   PoisonMessage,
   PoisonMessageHeaders,
-} from '../types/message.types.js';
-import { MessagePublisher } from '../producer/producer.service.js';
-import { parseMessagePayload } from '../utils/json-payload-parser.js';
+} from "../types/message.types.js";
+import { MessagePublisher } from "../producer/producer.service.js";
+import { parseMessagePayload } from "../utils/json-payload-parser.js";
 
 /**
  * Handles dead-lettering failed messages with structured error metadata,
@@ -65,24 +65,25 @@ export class DeadLetterManager {
     const routingKey = meta?.routing_key ?? this.config.primaryBindingKey;
 
     const cleanHeaders: Record<string, unknown> = { ...poisonMessage.headers };
-    delete cleanHeaders['exception_details'];
-    cleanHeaders['redelivery_count'] = 0;
+    delete cleanHeaders["exception_details"];
+    cleanHeaders["redelivery_count"] = 0;
 
     return MessagePublisher.publishToChannel(
       this.connectionManager.getChannel(),
       {
-      exchange,
-      routingKey,
-      content: JSON.stringify(editedPayload ?? poisonMessage.payload),
-      properties: {
-        headers: cleanHeaders,
-        type:
-          typeof meta?.message_type === 'string'
-            ? meta.message_type
-            : undefined,
-        persistent: true,
+        exchange,
+        routingKey,
+        content: JSON.stringify(editedPayload ?? poisonMessage.payload),
+        properties: {
+          headers: cleanHeaders,
+          type:
+            typeof meta?.message_type === "string"
+              ? meta.message_type
+              : undefined,
+          persistent: true,
+        },
       },
-    });
+    );
   }
 
   toPoisonMessage(

@@ -1,11 +1,11 @@
-import type * as amqplib from 'amqplib';
-import type { ConnectionManager } from '../config/rabbitmq-connection.service.js';
-import type { TopologyConfigurer } from '../config/rabbitmq-configurer.service.js';
-import type { LoggerAdapter, OutboxAdapter } from '../types/adapter.types.js';
+import type * as amqplib from "amqplib";
+import type { ConnectionManager } from "../config/rabbitmq-connection.service.js";
+import type { TopologyConfigurer } from "../config/rabbitmq-configurer.service.js";
+import type { LoggerAdapter, OutboxAdapter } from "../types/adapter.types.js";
 import type {
   BaseOutboxMessage,
   OutboundMessage,
-} from '../types/message.types.js';
+} from "../types/message.types.js";
 
 /**
  * Publishes persistent messages to RabbitMQ and optionally notifies an OutboxAdapter.
@@ -29,7 +29,7 @@ export class MessagePublisher<
     const buffer = Buffer.isBuffer(message.content)
       ? message.content
       : Buffer.from(
-          typeof message.content === 'string'
+          typeof message.content === "string"
             ? message.content
             : JSON.stringify(message.content),
         );
@@ -69,19 +69,22 @@ export class MessagePublisher<
       const ok = MessagePublisher.publishToChannel(
         this.connectionManager.getChannel(),
         {
-        exchange: message.exchange || config.primaryExchange,
-        routingKey: message.routingKey ?? '',
-        content: JSON.stringify(message.body),
-        properties: {
-          ...message.properties,
-          messageId: message.properties?.messageId ?? message.messageId,
-          type: message.properties?.type ?? message.type,
-          persistent: true,
+          exchange: message.exchange || config.primaryExchange,
+          routingKey: message.routingKey ?? "",
+          content: JSON.stringify(message.body),
+          properties: {
+            ...message.properties,
+            messageId: message.properties?.messageId ?? message.messageId,
+            type: message.properties?.type ?? message.type,
+            persistent: true,
+          },
         },
-      });
+      );
 
       if (!ok) {
-        throw new Error('Channel publish returned false (backpressure or closed channel).');
+        throw new Error(
+          "Channel publish returned false (backpressure or closed channel).",
+        );
       }
 
       await this.connectionManager.getChannel()?.waitForConfirms();

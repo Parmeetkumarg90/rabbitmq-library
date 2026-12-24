@@ -1,4 +1,4 @@
-import type * as amqplib from 'amqplib';
+import type * as amqplib from "amqplib";
 
 export interface BaseOutboxMessage {
   messageId: string;

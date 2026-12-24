@@ -1,6 +1,6 @@
-import type { OnDeadLetterHook } from './consumer.types.js';
+import type { OnDeadLetterHook } from "./consumer.types.js";
 
-export type ExchangeType = 'direct' | 'fanout' | 'topic' | 'headers' | string;
+export type ExchangeType = "direct" | "fanout" | "topic" | "headers" | string;
 
 export interface ExchangeDefinition {
   name: string;

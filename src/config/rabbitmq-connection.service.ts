@@ -1,13 +1,13 @@
-import * as amqplib from 'amqplib';
-import { EventEmitter } from 'node:events';
-import type { LoggerAdapter } from '../types/adapter.types.js';
-import type { ResolvedRabbitMqConfig } from '../types/config.types.js';
+import * as amqplib from "amqplib";
+import { EventEmitter } from "node:events";
+import type { LoggerAdapter } from "../types/adapter.types.js";
+import type { ResolvedRabbitMqConfig } from "../types/config.types.js";
 
 const defaultLogger: LoggerAdapter = {
-  log: (msg, ctx) => console.log(`[${ctx ?? 'RabbitMQ'}] ${msg}`),
-  warn: (msg, ctx) => console.warn(`[${ctx ?? 'RabbitMQ'}] ${msg}`),
+  log: (msg, ctx) => console.log(`[${ctx ?? "RabbitMQ"}] ${msg}`),
+  warn: (msg, ctx) => console.warn(`[${ctx ?? "RabbitMQ"}] ${msg}`),
   error: (msg, trace, ctx) =>
-    console.error(`[${ctx ?? 'RabbitMQ'}] ${msg}`, trace ?? ''),
+    console.error(`[${ctx ?? "RabbitMQ"}] ${msg}`, trace ?? ""),
 };
 
 /**
@@ -30,9 +30,9 @@ export class ConnectionManager {
   private readonly logger: LoggerAdapter;
 
   private readonly onConnectionClose = () =>
-    void this.handleDisconnect('Disconnected from RabbitMQ');
+    this.handleDisconnect("Disconnected from RabbitMQ");
   private readonly onConnectionError = (err: Error) =>
-    void this.handleDisconnect(`RabbitMQ connection error: ${err.message}`, err);
+    this.handleDisconnect(`RabbitMQ connection error: ${err.message}`, err);
 
   constructor(
     private readonly config: ResolvedRabbitMqConfig,
@@ -66,19 +66,19 @@ export class ConnectionManager {
         ConnectionManager.activeInstances++;
       }
 
-      this.connection.removeListener('close', this.onConnectionClose);
-      this.connection.removeListener('error', this.onConnectionError);
-      this.connection.on('close', this.onConnectionClose);
-      this.connection.on('error', this.onConnectionError);
+      this.connection.removeListener("close", this.onConnectionClose);
+      this.connection.removeListener("error", this.onConnectionError);
+      this.connection.on("close", this.onConnectionClose);
+      this.connection.on("error", this.onConnectionError);
 
       this.channel = await this.connection.createConfirmChannel();
-      this.channel.on('close', () => {
+      this.channel.on("close", () => {
         if (!this.isShuttingDown) {
-          this.logger.warn('RabbitMQ channel closed.', ConnectionManager.name);
+          this.logger.warn("RabbitMQ channel closed.", ConnectionManager.name);
         }
         this.channel = null;
       });
-      this.channel.on('error', (err: Error) => {
+      this.channel.on("error", (err: Error) => {
         this.logger.error(
           `RabbitMQ channel error: ${err.message}`,
           err.stack,
@@ -87,7 +87,7 @@ export class ConnectionManager {
         this.channel = null;
       });
       this.reconnectTries = 0;
-      this.events.emit('connected');
+      this.events.emit("connected");
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       this.logger.error(
@@ -122,8 +122,8 @@ export class ConnectionManager {
     }
 
     if (this.connection) {
-      this.connection.removeListener('close', this.onConnectionClose);
-      this.connection.removeListener('error', this.onConnectionError);
+      this.connection.removeListener("close", this.onConnectionClose);
+      this.connection.removeListener("error", this.onConnectionError);
       this.connection = null;
     }
     if (
@@ -152,7 +152,7 @@ export class ConnectionManager {
         .connect(this.config.connectionUrl, params)
         .then((conn) => {
           ConnectionManager.sharedConnection = conn;
-          for (const event of ['close', 'error'] as const) {
+          for (const event of ["close", "error"] as const) {
             conn.on(event, () => {
               if (ConnectionManager.sharedConnection === conn) {
                 ConnectionManager.sharedConnection = null;
@@ -160,7 +160,7 @@ export class ConnectionManager {
             });
           }
           this.logger.log(
-            'RabbitMQ shared connection established.',
+            "RabbitMQ shared connection established.",
             ConnectionManager.name,
           );
           return conn;
@@ -193,7 +193,7 @@ export class ConnectionManager {
           this.reconnectTries > this.config.maxReconnectTries
         ) {
           this.logger.error(
-            'Maximum reconnect tries reached, exiting.',
+            "Maximum reconnect tries reached, exiting.",
             undefined,
             ConnectionManager.name,
           );

@@ -1,5 +1,5 @@
-import type * as amqplib from 'amqplib';
-import type { InboundMessage, PoisonMessage } from './message.types.js';
+import type * as amqplib from "amqplib";
+import type { InboundMessage, PoisonMessage } from "./message.types.js";
 
 export interface MessageActions {
   /** Acknowledge the message immediately and stop further processing. */
@@ -36,7 +36,10 @@ export interface MessageHandler<
 
 export type HandlerRegistry<TContext = unknown> = Record<
   string,
-  Array<MessageHandler<Record<string, unknown>, TContext> | Promise<MessageHandler<Record<string, unknown>, TContext>>>
+  Array<
+    | MessageHandler<Record<string, unknown>, TContext>
+    | Promise<MessageHandler<Record<string, unknown>, TContext>>
+  >
 >;
 
 export interface ConsumerOptions<TContext = unknown> {

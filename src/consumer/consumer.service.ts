@@ -1,16 +1,16 @@
-import type * as amqplib from 'amqplib';
-import type { ConnectionManager } from '../config/rabbitmq-connection.service.js';
-import type { DeadLetterManager } from '../dlq/dead-letter.service.js';
-import type { TopologyConfigurer } from '../config/rabbitmq-configurer.service.js';
-import type { LoggerAdapter } from '../types/adapter.types.js';
+import type * as amqplib from "amqplib";
+import type { ConnectionManager } from "../config/rabbitmq-connection.service.js";
+import type { DeadLetterManager } from "../dlq/dead-letter.service.js";
+import type { TopologyConfigurer } from "../config/rabbitmq-configurer.service.js";
+import type { LoggerAdapter } from "../types/adapter.types.js";
 import type {
   ConsumerOptions,
   SkipPredicate,
-} from '../types/consumer.types.js';
-import type { InboundMessage } from '../types/message.types.js';
-import { MessagePublisher } from '../producer/producer.service.js';
-import { parseMessagePayload } from '../utils/json-payload-parser.js';
-import type { MessageDispatcher } from './message-dispatcher.service.js';
+} from "../types/consumer.types.js";
+import type { InboundMessage } from "../types/message.types.js";
+import { MessagePublisher } from "../producer/producer.service.js";
+import { parseMessagePayload } from "../utils/json-payload-parser.js";
+import type { MessageDispatcher } from "./message-dispatcher.service.js";
 
 /**
  * Consumes messages from the primary queue with per-consumer prefetch,
@@ -38,7 +38,10 @@ export class MessageConsumer<TContext = unknown> {
         ? [options.shouldSkipMessage]
         : [];
 
-    this.connectionManager.events.on('connected', () => void this.onConnected());
+    this.connectionManager.events.on(
+      "connected",
+      () => void this.onConnected(),
+    );
   }
 
   private get config() {
@@ -75,8 +78,8 @@ export class MessageConsumer<TContext = unknown> {
     if (!raw) return;
 
     const headers = (raw.properties.headers ??= {});
-    const messageId = String(raw.properties.messageId || '');
-    const type = String(raw.properties.type || headers['type'] || '');
+    const messageId = String(raw.properties.messageId || "");
+    const type = String(raw.properties.type || headers["type"] || "");
 
     const inbound: InboundMessage = {
       messageId,
@@ -95,7 +98,7 @@ export class MessageConsumer<TContext = unknown> {
       }
     }
 
-    const redeliveryCount = Number(headers['redelivery_count'] || 0);
+    const redeliveryCount = Number(headers["redelivery_count"] || 0);
     let settled = false;
 
     const ackOnce = () => {
@@ -111,14 +114,14 @@ export class MessageConsumer<TContext = unknown> {
       requeue: (reason?: string) => {
         if (settled) return;
         this.publishRetry(raw, redeliveryCount, [
-          new Error(reason || 'Manually requeued by handler'),
+          new Error(reason || "Manually requeued by handler"),
         ]);
         ackOnce();
       },
       moveToDeadLetter: async (reason?: string) => {
         if (settled) return;
         await this.sendToDeadLetter(raw, [
-          new Error(reason || 'Manually moved to DLQ by handler'),
+          new Error(reason || "Manually moved to DLQ by handler"),
         ]);
         ackOnce();
       },
@@ -173,11 +176,11 @@ export class MessageConsumer<TContext = unknown> {
   ): void {
     const config = this.connectionManager.getConfig();
     const headers = raw.properties.headers ?? {};
-    headers['redelivery_count'] = redeliveryCount + 1;
-    headers['retry_endpoint'] = config.appName;
+    headers["redelivery_count"] = redeliveryCount + 1;
+    headers["retry_endpoint"] = config.appName;
 
     this.logger?.warn(
-      `Rescheduling message ${raw.properties.messageId} (attempt ${redeliveryCount + 1}) due to: ${errors.map((e) => e.message).join('; ')}`,
+      `Rescheduling message ${raw.properties.messageId} (attempt ${redeliveryCount + 1}) due to: ${errors.map((e) => e.message).join("; ")}`,
       MessageConsumer.name,
     );
 

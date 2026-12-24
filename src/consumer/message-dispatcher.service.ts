@@ -1,6 +1,9 @@
-import type { InboxAdapter, LoggerAdapter } from '../types/adapter.types.js';
-import type { HandlerRegistry, MessageActions } from '../types/consumer.types.js';
-import type { InboundMessage } from '../types/message.types.js';
+import type { InboxAdapter, LoggerAdapter } from "../types/adapter.types.js";
+import type {
+  HandlerRegistry,
+  MessageActions,
+} from "../types/consumer.types.js";
+import type { InboundMessage } from "../types/message.types.js";
 
 /**
  * Dispatches an inbound message to all registered handlers for its type,
@@ -58,7 +61,7 @@ export class MessageDispatcher<TContext = unknown> {
         }
 
         let remaining = immediateRetries;
-        let lastError: unknown = new Error('Message processing failed');
+        let lastError: unknown = new Error("Message processing failed");
 
         while (remaining >= 0) {
           try {
@@ -86,7 +89,7 @@ export class MessageDispatcher<TContext = unknown> {
     );
 
     const errors = results
-      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
       .map((r) =>
         r.reason instanceof Error ? r.reason : new Error(String(r.reason)),
       );

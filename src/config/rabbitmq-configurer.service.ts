@@ -1,8 +1,8 @@
-import type { ConnectionManager } from './rabbitmq-connection.service.js';
+import type { ConnectionManager } from "./rabbitmq-connection.service.js";
 import type {
   ExchangeDefinition,
   QueueDefinition,
-} from '../types/config.types.js';
+} from "../types/config.types.js";
 
 /**
  * Declares exchanges, primary queue, retry queue (with TTL + DLX back to primary),
@@ -37,7 +37,10 @@ export class TopologyConfigurer {
       {
         name: config.primaryQueue,
         bindings: [
-          { exchange: config.primaryExchange, routingKey: config.primaryBindingKey },
+          {
+            exchange: config.primaryExchange,
+            routingKey: config.primaryBindingKey,
+          },
         ],
       },
       {
@@ -51,13 +54,19 @@ export class TopologyConfigurer {
             : {}),
         },
         bindings: [
-          { exchange: config.retryExchange, routingKey: config.retryBindingKey },
+          {
+            exchange: config.retryExchange,
+            routingKey: config.retryBindingKey,
+          },
         ],
       },
       {
         name: config.errorQueue,
         bindings: [
-          { exchange: config.errorExchange, routingKey: config.errorRoutingKey },
+          {
+            exchange: config.errorExchange,
+            routingKey: config.errorRoutingKey,
+          },
         ],
       },
     ];
@@ -87,7 +96,7 @@ export class TopologyConfigurer {
         await channel.bindQueue(
           q.name,
           binding.exchange,
-          binding.routingKey ?? '',
+          binding.routingKey ?? "",
           binding.arguments,
         );
       }

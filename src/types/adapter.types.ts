@@ -1,4 +1,4 @@
-import type { BaseOutboxMessage } from './message.types.js';
+import type { BaseOutboxMessage } from "./message.types.js";
 
 export interface LoggerAdapter {
   log(message: string, context?: string): void;
