@@ -1,5 +1,5 @@
 {
-  "name": "rabbitmq-library",
+  "name": "@parmeet-birwal/rabbitmq-library",
   "version": "1.0.0",
   "description": "Framework-agnostic Node.js RabbitMQ library with two-tier retries, DLQ requeueing, keyed ordering, and ORM-agnostic inbox/outbox adapters",
   "type": "module",
