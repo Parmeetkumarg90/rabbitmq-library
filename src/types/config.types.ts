@@ -63,6 +63,10 @@ export interface OptionalRabbitMqConfig {
   errorExchangeType: ExchangeType;
   errorQueue: string;
   errorRoutingKey: string;
+  /** Whether configureConsumer() should assert & bind errorQueue (default: true). */
+  assertErrorQueue: boolean;
+  /** Validation mode: 'consumer' requires queue/retry/error fields; 'producer' only requires exchange. */
+  mode: 'producer' | 'consumer';
 
   prefetchCount: number;
   immediateRetries: number;

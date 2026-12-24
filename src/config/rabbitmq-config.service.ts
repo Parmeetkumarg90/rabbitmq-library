@@ -25,9 +25,21 @@ export function resolveRabbitMqConfig(
 
   const appName = merged.appName.trim();
 
+  const mode = merged.mode ?? "consumer";
+  if (
+    mode === "consumer" &&
+    merged.primaryQueue !== undefined &&
+    !merged.primaryQueue.trim()
+  ) {
+    throw new Error(
+      'RabbitMqConfig error: "primaryQueue" cannot be empty in consumer mode.',
+    );
+  }
+
   return {
     appName,
     connectionUrl: merged.connectionUrl.trim(),
+    mode,
     username: merged.username,
     password: merged.password,
     heartbeatInterval: merged.heartbeatInterval ?? 30,
@@ -52,6 +64,7 @@ export function resolveRabbitMqConfig(
     errorExchangeType: merged.errorExchangeType ?? "direct",
     errorQueue: merged.errorQueue ?? `${appName}.error`,
     errorRoutingKey: merged.errorRoutingKey ?? `${appName}.dead-letter`,
+    assertErrorQueue: merged.assertErrorQueue ?? true,
 
     prefetchCount: merged.prefetchCount ?? 10,
     immediateRetries: merged.immediateRetries ?? 3,

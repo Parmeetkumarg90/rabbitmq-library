@@ -34,12 +34,22 @@ export interface MessageHandler<
   }): Promise<void>;
 }
 
+export type HandlerConstructor<
+  TPayload extends Record<string, unknown> = Record<string, unknown>,
+  TContext = unknown,
+> = new (...args: unknown[]) => MessageHandler<TPayload, TContext>;
+
+export type HandlerEntry<TContext = unknown> =
+  | MessageHandler<Record<string, unknown>, TContext>
+  | Promise<MessageHandler<Record<string, unknown>, TContext>>
+  | HandlerConstructor<Record<string, unknown>, TContext>
+  | (() =>
+      | MessageHandler<Record<string, unknown>, TContext>
+      | Promise<MessageHandler<Record<string, unknown>, TContext>>);
+
 export type HandlerRegistry<TContext = unknown> = Record<
   string,
-  Array<
-    | MessageHandler<Record<string, unknown>, TContext>
-    | Promise<MessageHandler<Record<string, unknown>, TContext>>
-  >
+  Array<HandlerEntry<TContext>>
 >;
 
 export interface ConsumerOptions<TContext = unknown> {

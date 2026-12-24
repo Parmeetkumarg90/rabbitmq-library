@@ -44,8 +44,23 @@ export class MessageDispatcher<TContext = unknown> {
     ) as Record<string, unknown>;
 
     const results = await Promise.allSettled(
-      typeHandlers.map(async (lazyHandler) => {
-        const handler = await lazyHandler;
+      typeHandlers.map(async (entry) => {
+        const handler =
+          typeof entry === "function"
+            ? entry.prototype?.handleEvent
+              ? new (entry as new () => import("../types/consumer.types.js").MessageHandler<
+                  Record<string, unknown>,
+                  TContext
+                >)()
+              : await (
+                  entry as () => Promise<
+                    import("../types/consumer.types.js").MessageHandler<
+                      Record<string, unknown>,
+                      TContext
+                    >
+                  >
+                )()
+            : await entry;
         const handlerName = handler.getHandlerName();
 
         if (this.inboxAdapter) {

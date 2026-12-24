@@ -19,7 +19,8 @@ A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with
 - **Handler Actions & `onDeadLetter` Hook:** Handlers can explicitly call `actions.ack()`, `actions.requeue(reason?)`, or `actions.moveToDeadLetter(reason?)`; `onDeadLetter` lets you react when a message enters the DLQ.
 - **Configurable Skip Predicates:** Pass custom `shouldSkipMessage(msg, ctx)` functions or use built-in helpers (`skipIfMissingMessageId`, `skipIfUnregisteredType`, `skipIfDifferentRetryApp`).
 - **Partitioned Message Processing (`hash-direct`):** Deterministic `partitionKey` routing across `N` partition queues (`p0`..`p{N-1}`) with optional `singleActiveConsumer` for multi-pod per-key ordering.
-- **Full TypeScript Types:** Strict types exported for config, messages, handlers, adapters, and partitioning.
+- **Lazy Handler Factories:** `MessageDispatcher` supports `MessageHandler`, `Promise<MessageHandler>`, or `() => MessageHandler | Promise<MessageHandler>` (for NestJS `ModuleRef` lazy loading).
+- **Runtime Config Updates:** Call `connection.updateConfig(overrides)` to update configuration at runtime.
 
 ---
 
@@ -247,6 +248,33 @@ const consumer = new MessageConsumer(connection, topology, dispatcher, dlq);
 await consumer.start();
 ```
 
+### 8.1.1 Lazy-Loaded Handlers (On-Demand Instantiation)
+Instead of instantiating all handlers at startup, you can pass **handler classes**, **factory functions**, or **dynamic imports** to `MessageDispatcher`. The library resolves/instantiates each handler lazily only when a matching message arrives:
+
+```ts
+class OrderCreatedHandler implements MessageHandler<{ orderId: string }> {
+  getHandlerName() {
+    return 'OrderCreatedHandler';
+  }
+  async handleEvent({ messageId, body }) {
+    console.log('Lazy-loaded handler:', messageId, body.orderId);
+  }
+}
+
+const dispatcher = new MessageDispatcher({
+  // 1. Class constructor (instantiated via `new OrderCreatedHandler()` on demand)
+  'order.created': [OrderCreatedHandler],
+
+  // 2. Factory / DI container lazy resolution (e.g. NestJS ModuleRef)
+  'order.updated': [() => moduleRef.resolve(OrderUpdatedHandler)],
+
+  // 3. Dynamic ES import (code-split)
+  'invoice.generated': [
+    () => import('./handlers/invoice.handler.js').then((m) => new m.InvoiceHandler()),
+  ],
+});
+```
+
 ### 8.2 Full `ConsumerOptions` (Queue, Prefetch, Retry/DLQ Overrides, Partitioning, Skip Predicates, `onDeadLetter`)
 
 ```ts
@@ -278,6 +306,7 @@ const advancedConsumer = new MessageConsumer(
       skipIfDifferentRetryApp(config.appName),
     ],
     partitionIndex: 0,                               // optional: consume from specific partition (p0)
+    unwrapPayload: true,                             // optional: unwrap payload.payload ?? payload (default: true)
     onDeadLetter: async (poisonMessage, raw, ctx) => {
       // Per-consumer DLQ callback
       console.error(

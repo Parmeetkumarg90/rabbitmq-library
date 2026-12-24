@@ -40,6 +40,10 @@ export class ConnectionManager {
     return this.config;
   }
 
+  updateConfig(overrides: Partial<ResolvedRabbitMqConfig>): void {
+    Object.assign(this.config, overrides);
+  }
+
   getChannel(): amqplib.ConfirmChannel | null {
     return this.channel;
   }
