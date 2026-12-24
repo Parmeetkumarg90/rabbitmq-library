@@ -397,6 +397,13 @@ interface MyOutboxRow extends BaseOutboxMessage {
 }
 
 const outboxAdapter: OutboxAdapter<MyOutboxRow, { schema: string }> = {
+  async fetchPending(limit, context) {
+    return db.outbox.findMany({
+      where: { status: "PENDING", schema: context?.schema },
+      orderBy: { id: "asc" },
+      take: limit,
+    });
+  },
   async markAsSent(message, context) {
     await db.outbox.update({
       where: { id: message.id, schema: context?.schema },
@@ -406,7 +413,13 @@ const outboxAdapter: OutboxAdapter<MyOutboxRow, { schema: string }> = {
 };
 
 const publisher = new MessagePublisher(connection, topology, outboxAdapter);
+
+// Option A: Publish a known batch
 await publisher.publishBatch(pendingOutboxRows, { schema: "tenant_1" });
+
+// Option B: Use OutboxRelay in a CLI command or CronJob
+const relay = new OutboxRelay(publisher, outboxAdapter);
+await relay.relay(50, { schema: "tenant_1" });
 ```
 
 ### 9.2 Inbox Table (`InboxAdapter`)

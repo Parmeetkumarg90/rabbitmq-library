@@ -7,6 +7,7 @@ export { resolveRabbitMqConfig } from "./config/rabbitmq-config.service.js";
 export { ConnectionManager } from "./config/rabbitmq-connection.service.js";
 export { TopologyConfigurer } from "./config/rabbitmq-configurer.service.js";
 export { MessagePublisher } from "./producer/producer.service.js";
+export { OutboxRelay } from "./producer/outbox-relay.service.js";
 export { MessageConsumer } from "./consumer/consumer.service.js";
 export { MessageDispatcher } from "./consumer/message-dispatcher.service.js";
 export { DeadLetterManager } from "./dlq/dead-letter.service.js";

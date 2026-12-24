@@ -10,6 +10,7 @@ export interface OutboxAdapter<
   TMessage extends BaseOutboxMessage = BaseOutboxMessage,
   TContext = unknown,
 > {
+  fetchPending?(limit: number, context?: TContext): Promise<TMessage[]>;
   markAsSent(message: TMessage, context?: TContext): Promise<void>;
 }
 
