@@ -26,6 +26,7 @@ export class MessageDispatcher<TContext = unknown> {
     immediateRetries: number,
     context?: TContext,
     actions?: MessageActions,
+    unwrapPayload = true,
   ): Promise<void> {
     const typeHandlers = this.handlers[message.type] ?? [];
     if (typeHandlers.length === 0) {
@@ -36,10 +37,11 @@ export class MessageDispatcher<TContext = unknown> {
       return;
     }
 
-    const payload = (message.payload.payload ?? message.payload) as Record<
-      string,
-      unknown
-    >;
+    const payload = (
+      unwrapPayload
+        ? (message.payload.payload ?? message.payload)
+        : message.payload
+    ) as Record<string, unknown>;
 
     const results = await Promise.allSettled(
       typeHandlers.map(async (lazyHandler) => {

@@ -51,8 +51,8 @@ export class TopologyConfigurer {
           durable: true,
           deadLetterExchange: config.primaryExchange,
           messageTtl: config.retryMessageTtl,
-          ...(config.primaryBindingKey
-            ? { deadLetterRoutingKey: config.primaryBindingKey }
+          ...(config.primaryRetryBindingKey
+            ? { deadLetterRoutingKey: config.primaryRetryBindingKey }
             : {}),
         },
         bindings: [

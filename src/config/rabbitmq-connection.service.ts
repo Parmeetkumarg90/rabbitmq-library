@@ -139,8 +139,14 @@ export class ConnectionManager {
     if (!ConnectionManager.connectingPromise) {
       const params: amqplib.Options.Connect = {
         heartbeat: this.config.heartbeatInterval,
-        ...(this.config.username ? { username: this.config.username } : {}),
-        ...(this.config.password ? { password: this.config.password } : {}),
+        ...(this.config.username && this.config.password
+          ? {
+              credentials: amqplib.credentials.plain(
+                this.config.username,
+                this.config.password,
+              ),
+            }
+          : {}),
       };
 
       ConnectionManager.connectingPromise = amqplib

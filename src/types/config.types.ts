@@ -51,6 +51,7 @@ export interface OptionalRabbitMqConfig {
   primaryExchangeType: ExchangeType;
   primaryQueue: string;
   primaryBindingKey: string;
+  primaryRetryBindingKey?: string;
 
   retryExchange: string;
   retryExchangeType: ExchangeType;

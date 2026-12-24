@@ -67,4 +67,6 @@ export interface ConsumerOptions<TContext = unknown> {
   shouldSkipMessage?: SkipPredicate<TContext> | Array<SkipPredicate<TContext>>;
   /** Callback invoked whenever a message is moved to the dead-letter queue. */
   onDeadLetter?: OnDeadLetterHook<TContext>;
+  /** Unwrap `payload.payload ?? payload` before passing to handlers (default: true). */
+  unwrapPayload?: boolean;
 }

@@ -107,7 +107,11 @@ export class MessageConsumer<TContext = unknown> {
     const ackOnce = () => {
       if (settled) return;
       settled = true;
-      this.channel?.ack(raw);
+      try {
+        this.channel?.ack(raw);
+      } catch {
+        // Channel may already be closing/closed during shutdown
+      }
     };
 
     const actions = {

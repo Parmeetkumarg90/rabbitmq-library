@@ -39,6 +39,8 @@ export function resolveRabbitMqConfig(
     primaryExchangeType: merged.primaryExchangeType ?? "fanout",
     primaryQueue: merged.primaryQueue ?? `${appName}.primary`,
     primaryBindingKey: merged.primaryBindingKey ?? "",
+    primaryRetryBindingKey:
+      merged.primaryRetryBindingKey ?? merged.primaryBindingKey ?? "",
 
     retryExchange: merged.retryExchange ?? `${appName}.retry`,
     retryExchangeType: merged.retryExchangeType ?? "direct",
