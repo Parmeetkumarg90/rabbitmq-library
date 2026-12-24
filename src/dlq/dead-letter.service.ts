@@ -1,4 +1,5 @@
 import type * as amqplib from "amqplib";
+import { defaultLogger } from "../utils/default-logger.js";
 import type { ConnectionManager } from "../config/rabbitmq-connection.service.js";
 import type { LoggerAdapter } from "../types/adapter.types.js";
 import type {
@@ -16,7 +17,7 @@ import { parseMessagePayload } from "../utils/json-payload-parser.js";
 export class DeadLetterManager {
   constructor(
     private readonly connectionManager: ConnectionManager,
-    private readonly logger?: LoggerAdapter,
+    private readonly logger: LoggerAdapter = defaultLogger,
   ) {}
 
   private get config() {

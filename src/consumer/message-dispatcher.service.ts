@@ -1,4 +1,5 @@
 import type { InboxAdapter, LoggerAdapter } from "../types/adapter.types.js";
+import { defaultLogger } from "../utils/default-logger.js";
 import type {
   HandlerRegistry,
   MessageActions,
@@ -13,7 +14,7 @@ export class MessageDispatcher<TContext = unknown> {
   constructor(
     private readonly handlers: HandlerRegistry<TContext>,
     private readonly inboxAdapter?: InboxAdapter<TContext>,
-    private readonly logger?: LoggerAdapter,
+    private readonly logger: LoggerAdapter = defaultLogger,
   ) {}
 
   getRegisteredTypes(): string[] {

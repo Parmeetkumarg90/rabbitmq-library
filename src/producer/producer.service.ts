@@ -6,6 +6,7 @@ import type {
   BaseOutboxMessage,
   OutboundMessage,
 } from "../types/message.types.js";
+import { defaultLogger } from "../utils/default-logger.js";
 import { hashKey } from "../utils/hash.js";
 
 /**
@@ -19,7 +20,7 @@ export class MessagePublisher<
     private readonly connectionManager: ConnectionManager,
     private readonly topologyConfigurer: TopologyConfigurer,
     private readonly outboxAdapter?: OutboxAdapter<TMessage, TContext>,
-    private readonly logger?: LoggerAdapter,
+    private readonly logger: LoggerAdapter = defaultLogger,
   ) {}
 
   static publishToChannel(

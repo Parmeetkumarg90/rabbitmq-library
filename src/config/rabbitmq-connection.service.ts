@@ -3,12 +3,7 @@ import { EventEmitter } from "node:events";
 import type { LoggerAdapter } from "../types/adapter.types.js";
 import type { ResolvedRabbitMqConfig } from "../types/config.types.js";
 
-const defaultLogger: LoggerAdapter = {
-  log: (msg, ctx) => console.log(`[${ctx ?? "RabbitMQ"}] ${msg}`),
-  warn: (msg, ctx) => console.warn(`[${ctx ?? "RabbitMQ"}] ${msg}`),
-  error: (msg, trace, ctx) =>
-    console.error(`[${ctx ?? "RabbitMQ"}] ${msg}`, trace ?? ""),
-};
+import { defaultLogger } from "../utils/default-logger.js";
 
 /**
  * Manages a shared AMQP TCP connection with per-instance channels,

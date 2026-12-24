@@ -1,4 +1,5 @@
 import type * as amqplib from "amqplib";
+import { defaultLogger } from "../utils/default-logger.js";
 import type { ConnectionManager } from "../config/rabbitmq-connection.service.js";
 import type { DeadLetterManager } from "../dlq/dead-letter.service.js";
 import type { TopologyConfigurer } from "../config/rabbitmq-configurer.service.js";
@@ -27,7 +28,7 @@ export class MessageConsumer<TContext = unknown> {
     private readonly dispatcher: MessageDispatcher<TContext>,
     private readonly deadLetterManager: DeadLetterManager,
     private readonly options: ConsumerOptions<TContext> = {},
-    private readonly logger?: LoggerAdapter,
+    private readonly logger: LoggerAdapter = defaultLogger,
   ) {
     const config = this.connectionManager.getConfig();
     this.prefetchCount = options.prefetchCount ?? config.prefetchCount;
