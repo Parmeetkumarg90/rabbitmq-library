@@ -57,13 +57,14 @@ sequenceDiagram
 ## Flow 1: Startup & Configuration
 
 1. **[src/config/rabbitmq-config.service.ts](file:///home/parmeet-kumar/personal/rabbitmq-library/src/config/rabbitmq-config.service.ts)**
+
    - `resolveRabbitMqConfig(config, overrides?)`
      - Merges user config with optional overrides.
      - Validates required fields (`appName`, `dsn`); throws immediately if empty.
      - Applies defaults for connection, primary/retry/error exchanges & queues, TTL, prefetch, and retry counts.
      - Returns `ResolvedRabbitMqConfig`.
-
 2. **[src/config/rabbitmq-connection.service.ts](file:///home/parmeet-kumar/personal/rabbitmq-library/src/config/rabbitmq-connection.service.ts)**
+
    - `new ConnectionManager(config, logger?)`
      - Stores resolved config and logger (defaults to `console`).
    - `connect()`

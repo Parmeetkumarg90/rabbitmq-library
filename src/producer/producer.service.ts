@@ -6,6 +6,7 @@ import type {
   BaseOutboxMessage,
   OutboundMessage,
 } from "../types/message.types.js";
+import { hashKey } from "../utils/hash.js";
 
 /**
  * Publishes persistent messages to RabbitMQ and optionally notifies an OutboxAdapter.
@@ -66,11 +67,25 @@ export class MessagePublisher<
   async publishOne(message: TMessage, context?: TContext): Promise<boolean> {
     const config = this.connectionManager.getConfig();
     try {
+      let exchange = message.exchange || config.primaryExchange;
+      let routingKey = message.routingKey ?? "";
+
+      if (
+        message.partitionKey &&
+        config.partition?.enabled &&
+        config.partition.partitionCount > 0
+      ) {
+        const idx =
+          hashKey(message.partitionKey) % config.partition.partitionCount;
+        exchange = config.partition.exchange;
+        routingKey = `${config.partition.queuePrefix}.p${idx}`;
+      }
+
       const ok = MessagePublisher.publishToChannel(
         this.connectionManager.getChannel(),
         {
-          exchange: message.exchange || config.primaryExchange,
-          routingKey: message.routingKey ?? "",
+          exchange,
+          routingKey,
           content: JSON.stringify(message.body),
           properties: {
             ...message.properties,

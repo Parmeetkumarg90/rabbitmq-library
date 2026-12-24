@@ -56,8 +56,10 @@ export class MessageConsumer<TContext = unknown> {
     this.channel = this.connectionManager.getChannel();
     if (!this.channel) return;
 
-    const config = this.connectionManager.getConfig();
-    const queueName = this.options.queue ?? config.primaryQueue;
+    const queueName =
+      this.options.partitionIndex !== undefined && this.config.partition
+        ? `${this.config.partition.queuePrefix}.p${this.options.partitionIndex}`
+        : (this.options.queue ?? this.config.primaryQueue);
     await this.channel.prefetch(this.prefetchCount);
     await this.topologyConfigurer.configureConsumer();
 

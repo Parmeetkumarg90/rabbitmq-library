@@ -58,5 +58,6 @@ export function resolveRabbitMqConfig(
     exchanges: merged.exchanges,
     queues: merged.queues,
     onDeadLetter: merged.onDeadLetter,
+    partition: merged.partition,
   };
 }

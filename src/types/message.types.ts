@@ -6,6 +6,8 @@ export interface BaseOutboxMessage {
   body: Record<string, unknown>;
   exchange?: string;
   routingKey?: string;
+  /** Optional key used to deterministically route to a partition queue. */
+  partitionKey?: string;
   properties?: amqplib.Options.Publish;
 }
 

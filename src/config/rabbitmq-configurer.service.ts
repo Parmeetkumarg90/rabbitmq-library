@@ -22,6 +22,8 @@ export class TopologyConfigurer {
       [...defaultExchanges, ...(config.exchanges ?? [])],
       config.queues,
     );
+
+    await this.configurePartitions();
   }
 
   async configureConsumer(): Promise<void> {
@@ -75,6 +77,8 @@ export class TopologyConfigurer {
       [...defaultExchanges, ...(config.exchanges ?? [])],
       [...defaultQueues, ...(config.queues ?? [])],
     );
+
+    await this.configurePartitions();
   }
 
   async configureCustomTopology(
@@ -101,5 +105,30 @@ export class TopologyConfigurer {
         );
       }
     }
+  }
+
+  async configurePartitions(): Promise<void> {
+    const partition = this.connectionManager.getConfig().partition;
+    if (!partition?.enabled || partition.partitionCount <= 0) return;
+
+    const queues: QueueDefinition[] = [];
+    for (let i = 0; i < partition.partitionCount; i++) {
+      const queueName = `${partition.queuePrefix}.p${i}`;
+      queues.push({
+        name: queueName,
+        options: {
+          durable: true,
+          ...(partition.singleActiveConsumer
+            ? { arguments: { "x-single-active-consumer": true } }
+            : {}),
+        },
+        bindings: [{ exchange: partition.exchange, routingKey: queueName }],
+      });
+    }
+
+    await this.configureCustomTopology(
+      [{ name: partition.exchange, type: "direct" }],
+      queues,
+    );
   }
 }

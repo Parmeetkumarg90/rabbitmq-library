@@ -14,6 +14,18 @@ export interface QueueBindingDefinition {
   arguments?: Record<string, unknown>;
 }
 
+export interface PartitionConfig {
+  enabled: boolean;
+  /** Number of partition queues (p0 .. p{N-1}). */
+  partitionCount: number;
+  /** Direct exchange used for partition routing. */
+  exchange: string;
+  /** Prefix for partition queues (creates `${queuePrefix}.p0`, etc.). */
+  queuePrefix: string;
+  /** Enable RabbitMQ x-single-active-consumer for automatic pod failover. */
+  singleActiveConsumer?: boolean;
+}
+
 export interface QueueDefinition {
   name: string;
   options?: QueueAssertOptions;
@@ -61,6 +73,8 @@ export interface OptionalRabbitMqConfig {
   queues?: QueueDefinition[];
   /** Global callback invoked whenever a message is moved to the dead-letter queue. */
   onDeadLetter?: OnDeadLetterHook;
+  /** Optional partitioned message processing config (hash-direct). */
+  partition?: PartitionConfig;
 }
 
 export type RabbitMqConfig = RequiredRabbitMqConfig &

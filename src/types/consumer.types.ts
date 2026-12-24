@@ -45,6 +45,8 @@ export type HandlerRegistry<TContext = unknown> = Record<
 export interface ConsumerOptions<TContext = unknown> {
   /** Override the queue name to consume from (defaults to config.primaryQueue). */
   queue?: string;
+  /** Consume from a specific partition index (uses `${config.partition.queuePrefix}.p${partitionIndex}`). */
+  partitionIndex?: number;
   /** Override prefetchCount for this consumer instance. */
   prefetchCount?: number;
   /** Override retry exchange for this consumer. */

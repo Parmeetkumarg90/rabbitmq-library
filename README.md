@@ -18,9 +18,8 @@ A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with
 - **DLQ & Admin Requeue:** Moves exhausted messages to `errorExchange` / `errorQueue` with full stack traces and original routing metadata; `DeadLetterManager.requeueFromDlq()` resets `redelivery_count` and republishes edited payloads.
 - **Handler Actions & `onDeadLetter` Hook:** Handlers can explicitly call `actions.ack()`, `actions.requeue(reason?)`, or `actions.moveToDeadLetter(reason?)`; `onDeadLetter` lets you react when a message enters the DLQ.
 - **Configurable Skip Predicates:** Pass custom `shouldSkipMessage(msg, ctx)` functions or use built-in helpers (`skipIfMissingMessageId`, `skipIfUnregisteredType`, `skipIfDifferentRetryApp`).
-- **Guaranteed Per-Consumer Ordering:** `none`, `keyed` (dynamic `getOrderingKey` per message with automatic `Map` cleanup), or `strict` (`prefetch = 1`).
-- **Malformed JSON Recovery:** Automatic `jsonrepair` fallback when `JSON.parse` fails.
-- **Full TypeScript Types:** Strict types exported for config, messages, handlers, adapters, and ordering.
+- **Partitioned Message Processing (`hash-direct`):** Deterministic `partitionKey` routing across `N` partition queues (`p0`..`p{N-1}`) with optional `singleActiveConsumer` for multi-pod per-key ordering.
+- **Full TypeScript Types:** Strict types exported for config, messages, handlers, adapters, and partitioning.
 
 ---
 
@@ -34,12 +33,12 @@ A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with
 | **Topology Setup**          | Manual `assertExchange`, `assertQueue`, `bindQueue` | Declarative primary, retry (TTL + DLX), DLQ, and **multiple dynamic** exchanges/queues/bindings                   |
 | **Retries**                 | None (only basic `nack`/`requeue`)                  | **Two-tier retries**: immediate in-memory retries + delayed RabbitMQ TTL-based retries                            |
 | **Dead-Letter Queue (DLQ)** | Manual dead-letter publishing                       | Automatic poison-message formatting (`exception_details`, `endpoint`) + `requeueFromDlq()` helper                 |
-| **Message Ordering**        | `prefetch(1)` only (global bottleneck)              | **Per-consumer `keyed` ordering** (`prefetch > 1`, memory-safe sequential chains per dynamic key) + `strict` mode |
+| **Message Ordering**        | `prefetch(1)` only (global bottleneck)              | **Partitioned processing (`hash-direct`)** across `N` queues + `singleActiveConsumer` for multi-pod per-key ordering |
 | **Idempotency (Inbox)**     | None                                                | ORM-agnostic `InboxAdapter` checked per handler before execution                                                  |
 | **Outbox Pattern**          | None                                                | ORM-agnostic `OutboxAdapter` with backpressure check (`channel.publish` boolean)                                  |
 | **Message Filtering**       | Manual `if` checks & `ack`s                         | Pluggable `shouldSkipMessage` predicates + built-in helpers                                                       |
 | **Malformed JSON**          | `JSON.parse` throws                                 | Automatic `jsonrepair` fallback                                                                                   |
-| **TypeScript Types**        | Basic `@types/amqplib`                              | Full strict types for config, messages, handlers, adapters, and ordering                                          |
+| **TypeScript Types**        | Basic `@types/amqplib`                              | Full strict types for config, messages, handlers, adapters, and partitioning                                      |
 
 ---
 
@@ -248,7 +247,7 @@ const consumer = new MessageConsumer(connection, topology, dispatcher, dlq);
 await consumer.start();
 ```
 
-### 8.2 Full `ConsumerOptions` (Queue, Prefetch, Retry/DLQ Overrides, Ordering, Skip Predicates, `onDeadLetter`)
+### 8.2 Full `ConsumerOptions` (Queue, Prefetch, Retry/DLQ Overrides, Partitioning, Skip Predicates, `onDeadLetter`)
 
 ```ts
 import {
@@ -278,11 +277,7 @@ const advancedConsumer = new MessageConsumer(
       skipIfUnregisteredType(dispatcher.getRegisteredTypes()),
       skipIfDifferentRetryApp(config.appName),
     ],
-    ordering: {
-      mode: "keyed", // 'none' | 'keyed' | 'strict'
-      getOrderingKey: (msg, ctx) =>
-        msg.payload.userId ? String(msg.payload.userId) : undefined,
-    },
+    partitionIndex: 0,                               // optional: consume from specific partition (p0)
     onDeadLetter: async (poisonMessage, raw, ctx) => {
       // Per-consumer DLQ callback
       console.error(
@@ -405,4 +400,150 @@ const inboxAdapter: InboxAdapter<{ schema: string }> = {
 };
 
 const dispatcher = new MessageDispatcher(handlers, inboxAdapter);
+```
+
+---
+
+## 10. Partitioned Message Processing (`hash-direct`)
+
+Guarantee strict per-key ordering (e.g., per `userId` or `orderId`) across multiple pods without any RabbitMQ server plugins:
+
+```ts
+// 1. Enable partition config
+const config = resolveRabbitMqConfig({
+  appName: 'orders-service',
+  connectionUrl: process.env.RABBITMQ_URL!,
+  partition: {
+    enabled: true,
+    partitionCount: 8,            // creates orders.p0 .. orders.p7
+    exchange: 'orders.partitioned',
+    queuePrefix: 'orders',
+    singleActiveConsumer: true,   // automatic failover across pods
+  },
+});
+
+// 2. Publish with partitionKey (same key always routes to same partition)
+await publisher.publishOne({
+  messageId: 'msg-201',
+  type: 'order.created',
+  partitionKey: 'user-123',
+  body: { userId: 'user-123', orderId: 'ord-1' },
+});
+
+// 3. Start one consumer per partition with prefetchCount: 1
+for (let i = 0; i < config.partition!.partitionCount; i++) {
+  const worker = new MessageConsumer(connection, topology, dispatcher, dlq, {
+    partitionIndex: i,
+    prefetchCount: 1,
+  });
+  await worker.start();
+}
+```
+
+### Resource & Scaling Rules
+- **Connections:** `ConnectionManager` shares **1 TCP connection per Node.js process**, so running 8–32 partition consumers only uses 1 connection.
+- **Partition Count:** Keep `partitionCount` between **8 and 32** per service. Avoid creating hundreds/thousands of partition queues, as each durable queue is an Erlang process in RabbitMQ that consumes RAM and slows broker restarts.
+- **Multi-Pod Ordering:** Always set `singleActiveConsumer: true` when running multiple pods/replicas so RabbitMQ delivers to only 1 active consumer per partition with automatic failover.
+
+---
+
+## 11. Complete End-to-End Workflow
+
+A single runnable example tying together config, multiple processors, publisher, consumer, and graceful shutdown:
+
+```ts
+import {
+  resolveRabbitMqConfig,
+  ConnectionManager,
+  TopologyConfigurer,
+  MessagePublisher,
+  MessageConsumer,
+  MessageDispatcher,
+  DeadLetterManager,
+  skipIfMissingMessageId,
+  skipIfUnregisteredType,
+  skipIfDifferentRetryApp,
+  type MessageHandler,
+} from 'rabbitmq-library';
+
+// 1. Configuration
+const config = resolveRabbitMqConfig({
+  appName: 'orders-service',
+  connectionUrl: process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672',
+  immediateRetries: 3,
+  delayedRetries: 3,
+  onDeadLetter: async (poison, raw) => {
+    console.error('Moved to DLQ:', raw.properties.messageId, poison.headers.exception_details);
+  },
+});
+
+// 2. Core Services
+const connection = new ConnectionManager(config);
+const topology = new TopologyConfigurer(connection);
+const dlq = new DeadLetterManager(connection);
+
+// 3. Different Processors (Handlers)
+const orderCreatedProcessor: MessageHandler<{ orderId: string }> = {
+  getHandlerName: () => 'OrderCreatedProcessor',
+  handleEvent: async ({ messageId, body }) => {
+    console.log(`[OrderCreatedProcessor] Processing ${messageId} for order ${body.orderId}`);
+  },
+};
+
+const orderEmailProcessor: MessageHandler<{ orderId: string }> = {
+  getHandlerName: () => 'OrderEmailProcessor',
+  handleEvent: async ({ body, actions }) => {
+    if (!body.orderId) {
+      actions?.moveToDeadLetter('Missing orderId');
+      return;
+    }
+    console.log(`[OrderEmailProcessor] Sending email for order ${body.orderId}`);
+  },
+};
+
+const paymentSettledProcessor: MessageHandler<{ paymentId: string }> = {
+  getHandlerName: () => 'PaymentSettledProcessor',
+  handleEvent: async ({ body }) => {
+    console.log(`[PaymentSettledProcessor] Settled payment ${body.paymentId}`);
+  },
+};
+
+// 4. Register Processors in Dispatcher
+const dispatcher = new MessageDispatcher({
+  'order.created': [orderCreatedProcessor, orderEmailProcessor],
+  'payment.settled': [paymentSettledProcessor],
+});
+
+// 5. Start Consumer
+const consumer = new MessageConsumer(connection, topology, dispatcher, dlq, {
+  prefetchCount: 20,
+  shouldSkipMessage: [
+    skipIfMissingMessageId,
+    skipIfUnregisteredType(dispatcher.getRegisteredTypes()),
+    skipIfDifferentRetryApp(config.appName),
+  ],
+});
+
+await consumer.start();
+
+// 6. Publish Events
+const publisher = new MessagePublisher(connection, topology);
+await publisher.publishBatch([
+  {
+    messageId: 'msg-1',
+    type: 'order.created',
+    body: { orderId: 'ord-1001' },
+  },
+  {
+    messageId: 'msg-2',
+    type: 'payment.settled',
+    body: { paymentId: 'pay-5001' },
+  },
+]);
+
+// 7. Graceful Shutdown
+process.on('SIGTERM', async () => {
+  await connection.close();
+  process.exit(0);
+});
 ```
