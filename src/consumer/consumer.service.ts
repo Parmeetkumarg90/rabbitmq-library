@@ -11,14 +11,12 @@ import type { InboundMessage } from '../types/message.types.js';
 import { MessagePublisher } from '../producer/producer.service.js';
 import { parseMessagePayload } from '../utils/json-payload-parser.js';
 import type { MessageDispatcher } from './message-dispatcher.service.js';
-import { OrderedQueueRunner } from './ordered-queue-runner.service.js';
 
 /**
  * Consumes messages from the primary queue with per-consumer prefetch,
- * configurable skip predicates, keyed/strict ordering, two-tier retries, and DLQ routing.
+ * configurable skip predicates, two-tier retries, and DLQ routing.
  */
 export class MessageConsumer<TContext = unknown> {
-  private readonly orderedRunner = new OrderedQueueRunner();
   private readonly skipPredicates: Array<SkipPredicate<TContext>>;
   private readonly prefetchCount: number;
   private channel: amqplib.Channel | null = null;
@@ -32,10 +30,7 @@ export class MessageConsumer<TContext = unknown> {
     private readonly logger?: LoggerAdapter,
   ) {
     const config = this.connectionManager.getConfig();
-    this.prefetchCount =
-      options.ordering?.mode === 'strict'
-        ? 1
-        : (options.prefetchCount ?? config.prefetchCount);
+    this.prefetchCount = options.prefetchCount ?? config.prefetchCount;
 
     this.skipPredicates = Array.isArray(options.shouldSkipMessage)
       ? options.shouldSkipMessage
@@ -69,7 +64,7 @@ export class MessageConsumer<TContext = unknown> {
     );
 
     this.logger?.log(
-      `Consuming from ${queueName} (prefetch=${this.prefetchCount}, ordering=${this.options.ordering?.mode ?? 'none'})`,
+      `Consuming from ${queueName} (prefetch=${this.prefetchCount})`,
       MessageConsumer.name,
     );
   }
@@ -100,70 +95,59 @@ export class MessageConsumer<TContext = unknown> {
       }
     }
 
-    const orderingKey =
-      this.options.ordering?.mode === 'keyed' &&
-      this.options.ordering.getOrderingKey
-        ? await this.options.ordering.getOrderingKey(
-            inbound,
-            this.options.context,
-          )
-        : undefined;
+    const redeliveryCount = Number(headers['redelivery_count'] || 0);
+    let settled = false;
 
-    await this.orderedRunner.run(orderingKey, async () => {
-      const redeliveryCount = Number(headers['redelivery_count'] || 0);
-      let settled = false;
+    const ackOnce = () => {
+      if (settled) return;
+      settled = true;
+      this.channel?.ack(raw);
+    };
 
-      const ackOnce = () => {
-        if (settled) return;
-        settled = true;
-        this.channel?.ack(raw);
-      };
-
-      const actions = {
-        ack: () => {
-          ackOnce();
-        },
-        requeue: (reason?: string) => {
-          if (settled) return;
-          this.publishRetry(raw, redeliveryCount, [
-            new Error(reason || 'Manually requeued by handler'),
-          ]);
-          ackOnce();
-        },
-        moveToDeadLetter: async (reason?: string) => {
-          if (settled) return;
-          await this.sendToDeadLetter(raw, [
-            new Error(reason || 'Manually moved to DLQ by handler'),
-          ]);
-          ackOnce();
-        },
-      };
-
-      try {
-        await this.dispatcher.dispatch(
-          inbound,
-          this.options.immediateRetries ?? this.config.immediateRetries,
-          this.options.context,
-          actions,
-        );
-      } catch (error) {
-        if (!settled) {
-          const errors = Array.isArray(error)
-            ? error
-            : [error instanceof Error ? error : new Error(String(error))];
-
-          const maxDelayed =
-            this.options.delayedRetries ?? this.config.delayedRetries;
-          if (redeliveryCount >= maxDelayed) {
-            await this.sendToDeadLetter(raw, errors);
-          } else {
-            this.publishRetry(raw, redeliveryCount, errors);
-          }
-        }
-      } finally {
+    const actions = {
+      ack: () => {
         ackOnce();
+      },
+      requeue: (reason?: string) => {
+        if (settled) return;
+        this.publishRetry(raw, redeliveryCount, [
+          new Error(reason || 'Manually requeued by handler'),
+        ]);
+        ackOnce();
+      },
+      moveToDeadLetter: async (reason?: string) => {
+        if (settled) return;
+        await this.sendToDeadLetter(raw, [
+          new Error(reason || 'Manually moved to DLQ by handler'),
+        ]);
+        ackOnce();
+      },
+    };
+
+    try {
+      await this.dispatcher.dispatch(
+        inbound,
+        this.options.immediateRetries ?? this.config.immediateRetries,
+        this.options.context,
+        actions,
+      );
+    } catch (error) {
+      if (!settled) {
+        const errors = Array.isArray(error)
+          ? error
+          : [error instanceof Error ? error : new Error(String(error))];
+
+        const maxDelayed =
+          this.options.delayedRetries ?? this.config.delayedRetries;
+        if (redeliveryCount >= maxDelayed) {
+          await this.sendToDeadLetter(raw, errors);
+        } else {
+          this.publishRetry(raw, redeliveryCount, errors);
+        }
       }
-    });
+    } finally {
+      ackOnce();
+    }
   }
 
   private async sendToDeadLetter(

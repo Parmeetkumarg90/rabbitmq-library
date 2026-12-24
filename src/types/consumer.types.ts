@@ -21,16 +21,6 @@ export type SkipPredicate<TContext = unknown> = (
   context?: TContext,
 ) => boolean | Promise<boolean>;
 
-export type OrderingKeyResolver<TContext = unknown> = (
-  message: InboundMessage,
-  context?: TContext,
-) => string | undefined | Promise<string | undefined>;
-
-export interface OrderingOptions<TContext = unknown> {
-  mode: 'none' | 'keyed' | 'strict';
-  getOrderingKey?: OrderingKeyResolver<TContext>;
-}
-
 export interface MessageHandler<
   TPayload extends Record<string, unknown> = Record<string, unknown>,
   TContext = unknown,
@@ -68,8 +58,6 @@ export interface ConsumerOptions<TContext = unknown> {
   delayedRetries?: number;
   /** Optional multi-tenant or custom context passed to adapters, handlers, and predicates. */
   context?: TContext;
-  /** Per-consumer ordering strategy. */
-  ordering?: OrderingOptions<TContext>;
   /** Custom skip predicate(s). If any returns true, message is acked and skipped. */
   shouldSkipMessage?: SkipPredicate<TContext> | Array<SkipPredicate<TContext>>;
   /** Callback invoked whenever a message is moved to the dead-letter queue. */

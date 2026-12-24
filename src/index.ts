@@ -9,7 +9,6 @@ export { TopologyConfigurer } from './config/rabbitmq-configurer.service.js';
 export { MessagePublisher } from './producer/producer.service.js';
 export { MessageConsumer } from './consumer/consumer.service.js';
 export { MessageDispatcher } from './consumer/message-dispatcher.service.js';
-export { OrderedQueueRunner } from './consumer/ordered-queue-runner.service.js';
 export { DeadLetterManager } from './dlq/dead-letter.service.js';
 export { parseMessagePayload } from './utils/json-payload-parser.js';
 

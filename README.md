@@ -2,7 +2,7 @@
 
 ## 1. Library Description
 
-A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with TypeScript support, shared connection pooling, two-tier retries, dead-letter queue (DLQ) requeueing, per-consumer keyed ordering, and ORM-agnostic Inbox/Outbox adapters.
+A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with TypeScript support, shared connection pooling, two-tier retries, dead-letter queue (DLQ) requeueing, and ORM-agnostic Inbox/Outbox adapters.
 
 ---
 
