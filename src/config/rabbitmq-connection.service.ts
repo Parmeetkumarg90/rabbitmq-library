@@ -21,13 +21,18 @@ export class ConnectionManager {
 
   public readonly events = new EventEmitter();
 
-  private channel: amqplib.Channel | null = null;
+  private channel: amqplib.ConfirmChannel | null = null;
   private connection: amqplib.ChannelModel | null = null;
   private hasJoinedPool = false;
   private reconnectTries = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private isShuttingDown = false;
   private readonly logger: LoggerAdapter;
+
+  private readonly onConnectionClose = () =>
+    void this.handleDisconnect('Disconnected from RabbitMQ');
+  private readonly onConnectionError = (err: Error) =>
+    void this.handleDisconnect(`RabbitMQ connection error: ${err.message}`, err);
 
   constructor(
     private readonly config: ResolvedRabbitMqConfig,
@@ -40,7 +45,7 @@ export class ConnectionManager {
     return this.config;
   }
 
-  getChannel(): amqplib.Channel | null {
+  getChannel(): amqplib.ConfirmChannel | null {
     return this.channel;
   }
 
@@ -61,12 +66,26 @@ export class ConnectionManager {
         ConnectionManager.activeInstances++;
       }
 
-      this.connection.on('close', () => void this.handleDisconnect('Disconnected from RabbitMQ'));
-      this.connection.on('error', (err: Error) =>
-        void this.handleDisconnect(`RabbitMQ connection error: ${err.message}`, err),
-      );
+      this.connection.removeListener('close', this.onConnectionClose);
+      this.connection.removeListener('error', this.onConnectionError);
+      this.connection.on('close', this.onConnectionClose);
+      this.connection.on('error', this.onConnectionError);
 
-      this.channel = await this.connection.createChannel();
+      this.channel = await this.connection.createConfirmChannel();
+      this.channel.on('close', () => {
+        if (!this.isShuttingDown) {
+          this.logger.warn('RabbitMQ channel closed.', ConnectionManager.name);
+        }
+        this.channel = null;
+      });
+      this.channel.on('error', (err: Error) => {
+        this.logger.error(
+          `RabbitMQ channel error: ${err.message}`,
+          err.stack,
+          ConnectionManager.name,
+        );
+        this.channel = null;
+      });
       this.reconnectTries = 0;
       this.events.emit('connected');
     } catch (error) {
@@ -102,7 +121,11 @@ export class ConnectionManager {
       );
     }
 
-    this.connection = null;
+    if (this.connection) {
+      this.connection.removeListener('close', this.onConnectionClose);
+      this.connection.removeListener('error', this.onConnectionError);
+      this.connection = null;
+    }
     if (
       ConnectionManager.activeInstances === 0 &&
       ConnectionManager.sharedConnection

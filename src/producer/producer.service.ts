@@ -84,6 +84,8 @@ export class MessagePublisher<
         throw new Error('Channel publish returned false (backpressure or closed channel).');
       }
 
+      await this.connectionManager.getChannel()?.waitForConfirms();
+
       if (this.outboxAdapter) {
         await this.outboxAdapter.markAsSent(message, context);
       }
