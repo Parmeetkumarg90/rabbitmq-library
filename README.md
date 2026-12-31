@@ -1,5 +1,12 @@
 # rabbitmq-library
 
+[![npm downloads (all-time)](https://img.shields.io/npm/dt/@parmeet-birwal/rabbitmq-library?label=total%20downloads)](https://www.npmjs.com/package/@parmeet-birwal/rabbitmq-library)
+[![npm downloads (weekly)](https://img.shields.io/npm/dw/@parmeet-birwal/rabbitmq-library?label=weekly%20downloads)](https://www.npmjs.com/package/@parmeet-birwal/rabbitmq-library)
+[![npm downloads (monthly)](https://img.shields.io/npm/dm/@parmeet-birwal/rabbitmq-library?label=monthly%20downloads)](https://www.npmjs.com/package/@parmeet-birwal/rabbitmq-library)
+[![npm downloads (yearly)](https://img.shields.io/npm/dy/@parmeet-birwal/rabbitmq-library?label=yearly%20downloads)](https://www.npmjs.com/package/@parmeet-birwal/rabbitmq-library)
+
+> Download badges are dynamically served by Shields.io from npm's available download records (not unique users or installations) and update automatically as npm publishes new daily totals.
+
 ## 1. Library Description
 
 A production-grade, framework-agnostic Node.js (`amqplib`) RabbitMQ library with TypeScript support, shared connection pooling, two-tier retries, dead-letter queue (DLQ) requeueing, and ORM-agnostic Inbox/Outbox adapters.
